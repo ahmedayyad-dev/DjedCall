@@ -4,6 +4,8 @@ import {
     YT_DRIFT_INTERVAL,
     YT_DRIFT_THRESHOLD,
     YT_VIDEO_ID_PATTERN,
+    getPreferredMediaVolume,
+    savePreferredMediaVolume,
 } from './config.js';
 import { cleanSearchQuery, extractYouTubeId } from './guard.js';
 import { STR } from './strings.js';
@@ -39,6 +41,7 @@ export const state = {
     remoteSearchingTimer: null,
     timelineTimer: null,
     selectedMode: 'video',
+    volume: getPreferredMediaVolume(),
 };
 
 /* --------------------------- تحميل واجهة YouTube API الرسمية --------------------------- */
@@ -105,6 +108,8 @@ export async function initPlayer() {
                 onReady: () => {
                     state.playerReady = true;
                     updateTitleFromPlayer();
+                    applyVolumeToPlayer();
+                    updateVolumeUI();
                     startTimelineWatcher();
                     resolve(state.player);
                 },
@@ -211,6 +216,7 @@ export async function loadMedia({
     if (!videoId || !YT_VIDEO_ID_PATTERN.test(videoId)) return;
 
     await initPlayer();
+    applyVolumeToPlayer();
 
     state.current = {
         videoId,
@@ -242,6 +248,45 @@ export async function loadMedia({
         startDriftChecker();
     } else {
         stopDriftChecker();
+    }
+}
+
+export function setMediaVolume(percent) {
+    state.volume = Math.min(100, Math.max(0, Math.round(Number(percent) || 0)));
+    savePreferredMediaVolume(state.volume);
+    applyVolumeToPlayer();
+    updateVolumeUI();
+}
+
+export function syncVolumeUI() {
+    state.volume = getPreferredMediaVolume();
+    applyVolumeToPlayer();
+    updateVolumeUI();
+}
+
+function applyVolumeToPlayer() {
+    if (!state.player || !state.playerReady) return;
+    try {
+        state.player.setVolume(state.volume);
+    } catch {
+        /* المشغل لم يجهز بعد */
+    }
+}
+
+function updateVolumeUI() {
+    const iconHref = state.volume === 0 ? '#i-volume-x' : '#i-volume-2';
+    const percent = Math.round(state.volume);
+
+    for (const id of ['yt-volume', 'mini-audio-volume']) {
+        const slider = $(id);
+        if (!slider) continue;
+        slider.setAttribute('aria-valuetext', `${percent}%`);
+        if (document.activeElement !== slider) slider.value = String(percent);
+    }
+
+    for (const id of ['yt-volume-icon', 'mini-audio-volume-icon']) {
+        const icon = $(id);
+        if (icon) icon.setAttribute('href', iconHref);
     }
 }
 
@@ -710,6 +755,7 @@ export function renderMediaUI() {
         if (miniModeLabel) miniModeLabel.textContent = STR.ytModeVideo;
     }
 
+    updateVolumeUI();
     updatePlayButtons(state.current.isPlaying);
 }
 

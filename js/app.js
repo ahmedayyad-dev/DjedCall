@@ -4,9 +4,13 @@ import {
     DEFAULT_PEER_SERVER,
     STORAGE_KEYS,
     getEffectivePeerServer,
+    getPreferredMicDevice,
+    getPreferredOutputDevice,
     getSavedServers,
     resetCustomServers,
     saveCustomServers,
+    savePreferredMicDevice,
+    savePreferredOutputDevice,
 } from './config.js';
 import { cleanName, extractYouTubeId } from './guard.js';
 import { STR } from './strings.js';
@@ -47,6 +51,20 @@ const cfgPeerSecure = $('cfg-peer-secure');
 const cfgTurnUrl = $('cfg-turn-url');
 const cfgTurnUser = $('cfg-turn-user');
 const cfgTurnPass = $('cfg-turn-pass');
+
+/* عناصر نافذة إعدادات الصوت والأجهزة */
+const openAudioSettingsBtn = $('open-audio-settings-btn');
+const openAudioSettingsRoomBtn = $('open-audio-settings-room-btn');
+const closeAudioSettingsBtn = $('close-audio-settings-btn');
+const closeAudioSettingsBtn2 = $('close-audio-settings-btn-2');
+const resetAudioDevicesBtn = $('reset-audio-devices-btn');
+const audioSettingsModal = $('audio-settings-modal');
+const cfgMicDevice = $('cfg-mic-device');
+const cfgOutputDevice = $('cfg-output-device');
+
+/* مستوى صوت الميديا */
+const ytVolumeSlider = $('yt-volume');
+const miniAudioVolumeSlider = $('mini-audio-volume');
 
 /* عناصر يوتيوب والمشاهدة المشتركة */
 const toggleYouTubeBtn = $('toggle-youtube-btn');
@@ -102,7 +120,7 @@ async function handleMicTest() {
     ui.setMicTestStatus(STR.micTesting);
     audio.ensureAudioContext();
     try {
-        await audio.acquireMic();
+        await audio.acquireMic(getPreferredMicDevice(), { force: true });
         audio.setMicEnabled(true);
         audio.startVAD();
         ui.setMicTestStatus(STR.micTestReady);
@@ -222,6 +240,94 @@ function handleResetSettings() {
     ui.toast(STR.settingsReset, 'ok');
 }
 
+/* ------------------------- نافذة إعدادات الصوت والأجهزة ------------------------- */
+
+function fillDeviceSelect(select, devices, selectedId, genericLabel) {
+    if (!select) return;
+
+    const options = [new Option(STR.deviceDefault, '')];
+    devices.forEach((device, index) => {
+        if (!device.deviceId) return;
+        const label = device.label?.trim() || genericLabel(index + 1);
+        options.push(new Option(label, device.deviceId));
+    });
+    select.replaceChildren(...options);
+
+    const available = devices.some((device) => device.deviceId === selectedId);
+    select.value = available ? selectedId : '';
+}
+
+async function populateAudioDevices() {
+    const devices = await audio.listAudioDevices();
+
+    fillDeviceSelect(cfgMicDevice, devices.inputs, getPreferredMicDevice(), STR.micDeviceGeneric);
+
+    if (!devices.outputSupported) {
+        cfgOutputDevice.replaceChildren(new Option(STR.outputUnsupported, ''));
+        cfgOutputDevice.disabled = true;
+        return;
+    }
+
+    cfgOutputDevice.disabled = false;
+    fillDeviceSelect(cfgOutputDevice, devices.outputs, getPreferredOutputDevice(), STR.outputDeviceGeneric);
+}
+
+function openAudioSettings() {
+    audioSettingsModal.hidden = false;
+    populateAudioDevices();
+}
+
+function closeAudioSettings() {
+    audioSettingsModal.hidden = true;
+}
+
+let micSwitchBusy = false;
+
+async function handleMicDeviceChange() {
+    if (micSwitchBusy) return;
+    micSwitchBusy = true;
+    cfgMicDevice.disabled = true;
+
+    const nextDevice = cfgMicDevice.value;
+    const previousDevice = getPreferredMicDevice();
+    savePreferredMicDevice(nextDevice);
+
+    try {
+        const switched = await rtc.switchMicrophone(nextDevice);
+        if (!switched) {
+            savePreferredMicDevice(previousDevice);
+            cfgMicDevice.value = previousDevice;
+            ui.toast(STR.micSwitchFail, 'error');
+            return;
+        }
+        ui.toast(STR.deviceSaved, 'ok');
+    } finally {
+        micSwitchBusy = false;
+        cfgMicDevice.disabled = false;
+    }
+}
+
+async function handleOutputDeviceChange() {
+    savePreferredOutputDevice(cfgOutputDevice.value);
+    const applied = await rtc.applyOutputRouting();
+    ui.toast(applied ? STR.deviceSaved : STR.outputSwitchFail, applied ? 'ok' : 'error');
+}
+
+async function handleResetAudioDevices() {
+    savePreferredMicDevice('');
+    savePreferredOutputDevice('');
+    cfgMicDevice.value = '';
+    if (!cfgOutputDevice.disabled) cfgOutputDevice.value = '';
+
+    await rtc.switchMicrophone('');
+    await rtc.applyOutputRouting();
+    ui.toast(STR.audioPrefsReset, 'ok');
+}
+
+function handleMediaVolumeInput(event) {
+    yt.setMediaVolume(Number(event.currentTarget.value));
+}
+
 function handleSeek(slider) {
     if (!yt.state.current?.duration) return;
     const pct = Number(slider.value) || 0;
@@ -284,6 +390,9 @@ async function handleYouTubeSearch(event) {
 
 function init() {
     rtc.wireAudioHandlers();
+    ui.setPeerVolumeHandler(rtc.setPeerVolume);
+    ui.setSelfVolumeHandler(rtc.setSelfVolume);
+    yt.syncVolumeUI();
 
     joinForm.addEventListener('submit', handleJoin);
     randomRoomBtn.addEventListener('click', () => {
@@ -317,9 +426,31 @@ function init() {
     settingsModal?.addEventListener('click', (event) => {
         if (event.target === settingsModal) closeSettings();
     });
+
+    openAudioSettingsBtn?.addEventListener('click', openAudioSettings);
+    openAudioSettingsRoomBtn?.addEventListener('click', openAudioSettings);
+    closeAudioSettingsBtn?.addEventListener('click', closeAudioSettings);
+    closeAudioSettingsBtn2?.addEventListener('click', closeAudioSettings);
+    audioSettingsModal?.addEventListener('click', (event) => {
+        if (event.target === audioSettingsModal) closeAudioSettings();
+    });
+    cfgMicDevice?.addEventListener('change', handleMicDeviceChange);
+    cfgOutputDevice?.addEventListener('change', handleOutputDeviceChange);
+    resetAudioDevicesBtn?.addEventListener('click', handleResetAudioDevices);
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+        if (audioSettingsModal && !audioSettingsModal.hidden) populateAudioDevices();
+        if (!getPreferredOutputDevice()) rtc.applyOutputRouting();
+    });
+
+    for (const slider of [ytVolumeSlider, miniAudioVolumeSlider]) {
+        slider?.addEventListener('input', handleMediaVolumeInput);
+    }
+
     window.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
-            if (settingsModal && !settingsModal.hidden) {
+            if (audioSettingsModal && !audioSettingsModal.hidden) {
+                closeAudioSettings();
+            } else if (settingsModal && !settingsModal.hidden) {
                 closeSettings();
             } else if (ui.isYouTubeModalOpen()) {
                 ui.closeYouTubeModal();

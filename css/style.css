@@ -709,6 +709,57 @@
         color: var(--gold);
     }
 
+    .settings-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 10px;
+    }
+
+    .settings-row .settings-trigger-btn {
+        margin-top: 0;
+    }
+
+    .device-label {
+        display: block;
+        margin-bottom: 7px;
+        font-size: .76rem;
+        font-weight: 700;
+        color: var(--text-dim);
+    }
+
+    .device-select {
+        width: 100%;
+        padding: 9px 11px;
+        font: inherit;
+        font-size: .8rem;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+    }
+
+    .device-select:focus-visible {
+        outline: none;
+        border-color: var(--gold);
+        box-shadow: 0 0 0 2px color-mix(in oklab, var(--gold) 30%, transparent);
+    }
+
+    .device-select:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+    }
+
+    .device-note {
+        margin-top: 8px;
+        font-size: .68rem;
+        line-height: 1.5;
+        color: var(--text-faint);
+    }
+
     /* ------------------------- نافذة الإعدادات ------------------------- */
 
     .modal-backdrop {
@@ -1191,6 +1242,66 @@
         font-size: .62rem;
         color: var(--text-faint);
         letter-spacing: .02em;
+    }
+
+    .p-vol {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 0 4px;
+    }
+
+    .p-vol-btn {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+        padding: 0;
+        color: var(--text-dim);
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 50%;
+        cursor: pointer;
+        transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+    }
+
+    .p-vol-btn:hover,
+    .p-vol-btn:focus-visible {
+        color: var(--gold);
+        background: var(--surface-2);
+    }
+
+    .p-vol-btn .icon {
+        font-size: 13px;
+    }
+
+    .p-vol-ico {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+        color: var(--gold);
+    }
+
+    .p-vol-ico .icon {
+        font-size: 13px;
+    }
+
+    .p-vol-range {
+        flex: 1;
+        min-width: 0;
+        height: 4px;
+        direction: ltr;
+        accent-color: var(--gold);
+        cursor: pointer;
+    }
+
+    .participant.is-vol-muted .p-vol-btn,
+    .participant.is-vol-muted .p-vol-ico {
+        color: var(--danger);
     }
 
     .p-route {
@@ -1827,6 +1938,41 @@
     background: var(--border-strong);
     accent-color: var(--gold);
     cursor: pointer;
+}
+
+.media-vol {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    color: var(--text-dim);
+}
+
+.media-vol .icon {
+    font-size: 15px;
+}
+
+.media-vol-range {
+    width: 84px;
+    height: 4px;
+    direction: ltr;
+    accent-color: var(--gold);
+    cursor: pointer;
+}
+
+@media (max-width: 639px) {
+    .mini-audio-bar {
+        flex-wrap: wrap;
+    }
+
+    .mini-audio-timeline {
+        flex-basis: 100%;
+        order: 3;
+    }
+
+    .media-vol-range {
+        width: 64px;
+    }
 }
 
 .btn-sm {

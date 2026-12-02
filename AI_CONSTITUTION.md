@@ -82,6 +82,7 @@ No circular imports. Imports at the top of each file only.
 - Default to STUN only. A local-network pair must stay host-to-host; participants outside the LAN use a direct srflx path, or a relay when TURN is configured. Mixed rooms must work.
 - Show the real media route per participant: `local`, `direct`, or `relay`, derived from `getStats` on the selected candidate pair.
 - The room route is `/{room}` only. The name never enters the URL; it is stored under `djedcall:name`.
+- Local volume controls: each participant's playback volume and the user's own transmitted mic level are adjustable locally from 0% to 200%. Media/YouTube volume is capped at 100% by the YouTube player API. These settings are per-device and never synchronized over the network.
 
 ## Security Model
 - Re-validate every incoming name, message, timestamp, and peer ID. Never trust the sender.

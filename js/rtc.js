@@ -7,8 +7,10 @@ import {
     DATA_CONNECT_TIMEOUT,
     LOCAL_SEND_GAP,
     MAX_PEERS,
+    MAX_VOICE_VOLUME,
     PEER_OPEN_TIMEOUT,
     PEER_PREFIX,
+    PEER_VOLUME_DEFAULT,
     RAW_NAME_MAX,
     RAW_TEXT_MAX,
     RELAY_CLAIM_JITTER,
@@ -19,7 +21,9 @@ import {
     YT_PEER_TIMEOUT,
     YT_PRESENCE_INTERVAL,
     getEffectivePeerOptions,
-    getEffectivePeerServer,
+    getPreferredOutputDevice,
+    getPreferredSelfVolume,
+    savePreferredSelfVolume,
 } from './config.js';
 import { STR } from './strings.js';
 import { cleanMessage, cleanName, cleanRoomLabel, hasLink, validPeerId } from './guard.js';
@@ -179,7 +183,7 @@ export async function join(roomRaw, name) {
         }
 
         try {
-            await audio.acquireMic();
+            await audio.acquirePreferredMic();
         } catch (error) {
             ui.toast(micErrorMessage(error), 'error');
             return;
@@ -202,7 +206,7 @@ export async function join(roomRaw, name) {
         ui.setRoomHeader(state.roomLabel, state.myName);
         writeRoute(state.roomLabel);
         ui.resetChat();
-        ui.renderLocalCard(state.myName);
+        ui.renderLocalCard(state.myName, getPreferredSelfVolume());
         ui.updateMicButton(false);
         ui.updatePeersCount(1);
         ui.setBitrateText(STR.bitrateIdle);
@@ -610,7 +614,9 @@ function ensurePeer(peerId, name, muted = false) {
             mediaConn: null,
             pc: null,
             audioEl: null,
+            audioCtrl: null,
             muted: Boolean(muted),
+            volume: PEER_VOLUME_DEFAULT,
             msgTimes: [],
             route: '',
             lastSeen: 0,
@@ -900,19 +906,24 @@ function trackRoute(peerId, pc) {
 function attachRemote(peerId, stream) {
     const entry = ensurePeer(peerId);
     if (!entry) return;
+    if (entry.audioCtrl) {
+        entry.audioCtrl.dispose();
+        entry.audioCtrl = null;
+    }
     if (entry.audioEl) {
         entry.audioEl.pause();
         entry.audioEl.remove();
     }
 
-    audio.ensureAudioContext();
-
-    const element = document.createElement('audio');
-    element.autoplay = true;
-    element.playsInline = true;
-    element.srcObject = stream;
+    const controller = audio.createRemoteAudio(stream);
+    const element = controller.element;
     ui.audioContainer().append(element);
     entry.audioEl = element;
+    entry.audioCtrl = controller;
+
+    controller.setVolume(entry.volume);
+    ui.updatePeerVolumeUI(peerId, entry.volume);
+    audio.applyOutputDevice(element, getPreferredOutputDevice());
 
     const tryPlay = () => {
         element.play().catch(() => {
@@ -933,9 +944,9 @@ function attachRemote(peerId, stream) {
 function detachRemote(peerId) {
     const entry = state.peers.get(peerId);
     if (!entry) return;
+    entry.audioCtrl?.dispose();
+    entry.audioCtrl = null;
     if (entry.audioEl) {
-        entry.audioEl.pause();
-        entry.audioEl.srcObject = null;
         entry.audioEl.remove();
         entry.audioEl = null;
     }
@@ -966,9 +977,9 @@ function dropPeer(peerId, { silent = false } = {}) {
         /* أُغلق مسبقاً */
     }
 
+    entry.audioCtrl?.dispose();
+    entry.audioCtrl = null;
     if (entry.audioEl) {
-        entry.audioEl.pause();
-        entry.audioEl.srcObject = null;
         entry.audioEl.remove();
         entry.audioEl = null;
     }
@@ -1249,34 +1260,14 @@ export async function toggleMute() {
     if (state.muted) {
         // إيقاف عتاد المايكروفون وإلغاء مسار التسجيل لإطفاء شارة المايك بنظام التشغيل
         audio.releaseMic();
-        for (const entry of state.peers.values()) {
-            if (entry.pc) {
-                for (const sender of entry.pc.getSenders()) {
-                    if (sender.track?.kind === 'audio' || sender.track === null) {
-                        try {
-                            sender.replaceTrack(null);
-                        } catch {}
-                    }
-                }
-            }
-        }
+        replaceMicTrackOnPeers(null);
         ui.toast(STR.micMutedToast, 'ok');
     } else {
         // إعادة الحصول على المايك وربطه بالاتصالات القائمة
         try {
-            const stream = await audio.acquireMic();
+            const stream = await audio.acquirePreferredMic();
             const track = stream.getAudioTracks()[0];
-            for (const entry of state.peers.values()) {
-                if (entry.pc && track) {
-                    for (const sender of entry.pc.getSenders()) {
-                        if (sender.track?.kind === 'audio' || sender.track === null) {
-                            try {
-                                sender.replaceTrack(track);
-                            } catch {}
-                        }
-                    }
-                }
-            }
+            if (track) replaceMicTrackOnPeers(track);
             audio.setMicEnabled(true);
             ui.toast(STR.micEnabledToast, 'ok');
         } catch (error) {
@@ -1285,6 +1276,65 @@ export async function toggleMute() {
             ui.setLocalMuted(true);
             ui.toast(micErrorMessage(error), 'error');
         }
+    }
+}
+
+function replaceMicTrackOnPeers(track) {
+    for (const entry of state.peers.values()) {
+        if (!entry.pc) continue;
+        for (const sender of entry.pc.getSenders()) {
+            if (sender.track?.kind === 'audio' || sender.track === null) {
+                try {
+                    sender.replaceTrack(track);
+                } catch {
+                    /* المتصفح رفض استبدال المسار */
+                }
+            }
+        }
+    }
+}
+
+/* --------------------------- الصوت المحلي والأجهزة --------------------------- */
+
+export function setPeerVolume(peerId, percent) {
+    const entry = state.peers.get(peerId);
+    if (!entry) return;
+
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(Number(percent) || 0)));
+    entry.volume = value;
+    entry.audioCtrl?.setVolume(value);
+    ui.updatePeerVolumeUI(peerId, value);
+}
+
+export function setSelfVolume(percent) {
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(Number(percent) || 0)));
+    audio.setMicGain(value);
+    savePreferredSelfVolume(value);
+    ui.updateSelfVolumeUI(value);
+}
+
+export async function applyOutputRouting() {
+    const deviceId = getPreferredOutputDevice();
+    const results = await Promise.all(
+        [...state.peers.values()]
+            .filter((entry) => entry.audioEl)
+            .map((entry) => audio.applyOutputDevice(entry.audioEl, deviceId)),
+    );
+    return results.every(Boolean);
+}
+
+export async function switchMicrophone(deviceId) {
+    if (!audio.isMicLive()) return true;
+
+    try {
+        const stream = await audio.acquireMic(deviceId, { force: true });
+        const track = stream.getAudioTracks()[0];
+        if (!track) return false;
+        if (state.inRoom) replaceMicTrackOnPeers(track);
+        audio.setMicEnabled(true);
+        return true;
+    } catch {
+        return false;
     }
 }
 

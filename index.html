@@ -49,6 +49,8 @@
         <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol>
         <symbol id="i-user-minus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="22" x2="16" y1="11" y2="11"/></symbol>
         <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+        <symbol id="i-volume-2" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></symbol>
+        <symbol id="i-volume-x" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></symbol>
         <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 20h.01"/><path d="M7 20v-4"/><path d="M12 20v-8"/><path d="M17 20V8"/><path d="M22 4v16"/></symbol>
         <symbol id="i-github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></symbol>
         <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -70,10 +72,16 @@
                 <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-djed"/></svg></span>
                 <h1 class="brand-name">DjedCall</h1>
                 <p class="brand-tag">غرف صوتية مباشرة ▪ صوت نقي ▪ استهلاك اقتصادي 16kbps</p>
-                <button type="button" id="open-settings-btn" class="settings-trigger-btn" title="تخصيص الخوادم">
-                    <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
-                    <span>إعدادات الخوادم</span>
-                </button>
+                <div class="settings-row">
+                    <button type="button" id="open-audio-settings-btn" class="settings-trigger-btn" title="إعدادات الصوت">
+                        <svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>
+                        <span>إعدادات الصوت</span>
+                    </button>
+                    <button type="button" id="open-settings-btn" class="settings-trigger-btn" title="تخصيص الخوادم">
+                        <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+                        <span>إعدادات الخوادم</span>
+                    </button>
+                </div>
             </header>
 
             <form id="join-form" class="form" novalidate>
@@ -213,6 +221,10 @@
                                 <input id="yt-seek-bar" type="range" min="0" max="100" value="0" step="0.5" class="yt-slider">
                                 <span id="yt-duration-time" class="mono">0:00</span>
                             </div>
+                            <div class="media-vol" title="مستوى صوت الميديا">
+                                <svg class="icon" aria-hidden="true"><use id="yt-volume-icon" href="#i-volume-2"/></svg>
+                                <input id="yt-volume" type="range" min="0" max="100" step="1" value="100" class="media-vol-range" aria-label="مستوى صوت الميديا">
+                            </div>
                             <button id="yt-mode-toggle-btn" type="button" class="btn btn-ghost btn-sm" title="تحويل إلى صوت فقط">
                                 <svg class="icon" aria-hidden="true"><use href="#i-music"/></svg>
                                 <span id="yt-mode-label">صوت فقط</span>
@@ -242,6 +254,10 @@
                         <span id="mini-audio-duration" class="mono">0:00</span>
                     </div>
                     <div class="mini-audio-actions">
+                        <div class="media-vol" title="مستوى صوت الميديا">
+                            <svg class="icon" aria-hidden="true"><use id="mini-audio-volume-icon" href="#i-volume-2"/></svg>
+                            <input id="mini-audio-volume" type="range" min="0" max="100" step="1" value="100" class="media-vol-range" aria-label="مستوى صوت الميديا">
+                        </div>
                         <button id="mini-audio-play-btn" type="button" class="btn btn-ghost btn-icon btn-sm" title="تشغيل / إيقاف مؤقت">
                             <svg class="icon" aria-hidden="true"><use id="mini-audio-play-icon" href="#i-pause"/></svg>
                         </button>
@@ -301,6 +317,9 @@
             </div>
 
             <div class="side-actions">
+                <button id="open-audio-settings-room-btn" type="button" class="btn btn-icon" aria-label="إعدادات الصوت" title="إعدادات الصوت">
+                    <svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>
+                </button>
                 <button id="toggle-chat-footer-btn" type="button" class="btn btn-icon" aria-label="المحادثة">
                     <svg class="icon" aria-hidden="true"><use href="#i-message-square"/></svg>
                     <span id="footer-chat-badge" class="badge-dot" hidden></span>
@@ -433,6 +452,49 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- ===================== نافذة إعدادات الصوت ===================== -->
+    <div id="audio-settings-modal" class="modal-backdrop" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="audio-settings-title">
+            <header class="modal-header">
+                <div class="modal-title-wrap">
+                    <svg class="icon modal-icon" aria-hidden="true"><use href="#i-headphones"/></svg>
+                    <h2 id="audio-settings-title" class="modal-title">إعدادات الصوت</h2>
+                </div>
+                <button type="button" id="close-audio-settings-btn" class="btn-close" aria-label="إغلاق">
+                    <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+                </button>
+            </header>
+
+            <p class="modal-desc">
+                اختر المايك والسماعة اللي تحب تستخدمهم. لو ما اخترتش حاجة، التطبيق يستخدم الافتراضي المحدد في النظام.
+            </p>
+
+            <div class="field-group">
+                <label class="device-label" for="cfg-mic-device">المايكروفون</label>
+                <select id="cfg-mic-device" class="device-select"></select>
+            </div>
+
+            <div class="field-group">
+                <label class="device-label" for="cfg-output-device">السماعة / مخرج الصوت</label>
+                <select id="cfg-output-device" class="device-select"></select>
+                <p class="device-note">
+                    اختيار السماعة يطبق على صوت المشاركين. صوت يوتيوب قد يتبع سماعة النظام حسب المتصفح.
+                </p>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="reset-audio-devices-btn" class="btn btn-secondary">
+                    <svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>
+                    <span>استعادة الافتراضي</span>
+                </button>
+                <button type="button" id="close-audio-settings-btn-2" class="btn btn-primary">
+                    <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+                    <span>إغلاق</span>
+                </button>
+            </div>
         </div>
     </div>
 

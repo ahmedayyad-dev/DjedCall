@@ -1,6 +1,6 @@
 /* طبقة الواجهة: بناء الـ DOM وتحديثه فقط */
 
-import { VAD } from './config.js';
+import { MAX_VOICE_VOLUME, VAD } from './config.js';
 import { cleanMessage, cleanName, hasLink } from './guard.js';
 import { STR } from './strings.js';
 import {
@@ -56,6 +56,16 @@ const refs = {
 const cards = new Map();
 let localCard = null;
 let unread = 0;
+let onPeerVolume = () => {};
+let onSelfVolume = () => {};
+
+export function setPeerVolumeHandler(handler) {
+    onPeerVolume = handler;
+}
+
+export function setSelfVolumeHandler(handler) {
+    onSelfVolume = handler;
+}
 
 /* عنوان الردهة مصدره index.html — لا يُكرَّر كنص في الجافاسكربت */
 const LOBBY_TITLE = document.title;
@@ -141,7 +151,23 @@ export function updateMicButton(muted) {
 
 /* --------------------------- المشاركون --------------------------- */
 
-function cardMarkup(id, name, subtitle) {
+function volumeMarkup(name, { self = false, value = 100 } = {}) {
+    const safeName = cleanName(name) || STR.defaultName;
+    const label = self ? STR.selfVolumeLabel : STR.peerVolumeLabel(safeName);
+    const lead = self
+        ? `<span class="p-vol-ico" aria-hidden="true">${iconMarkup('mic')}</span>`
+        : `<button type="button" class="p-vol-btn" aria-label="${escapeHtml(STR.peerVolumeMute(safeName))}" title="${escapeHtml(STR.peerVolumeMute(safeName))}">
+                ${iconMarkup('volume-2')}
+            </button>`;
+
+    return `
+        <div class="p-vol">
+            ${lead}
+            <input class="p-vol-range" type="range" min="0" max="${MAX_VOICE_VOLUME}" step="1" value="${value}" aria-label="${escapeHtml(label)}">
+        </div>`;
+}
+
+function cardMarkup(id, name, subtitle, volumeOptions = null) {
     const safeName = cleanName(name) || STR.defaultName;
     return `
         <span class="p-signal"></span>
@@ -152,15 +178,44 @@ function cardMarkup(id, name, subtitle) {
         <div class="p-meta">
             <div class="p-name">${escapeHtml(safeName)}</div>
             <div class="p-sub">${escapeHtml(subtitle)}<span class="p-route" hidden></span></div>
-        </div>`;
+        </div>
+        ${volumeOptions ? volumeMarkup(safeName, volumeOptions) : ''}`;
 }
 
-function buildCard(id, name, subtitle) {
+function buildCard(id, name, subtitle, volumeOptions = null) {
     const card = document.createElement('div');
     card.className = 'participant';
     card.dataset.peer = id;
-    card.innerHTML = cardMarkup(id, name, subtitle);
+    card.innerHTML = cardMarkup(id, name, subtitle, volumeOptions);
     return card;
+}
+
+function wireVolumeControls(id, card) {
+    const slider = card.querySelector('.p-vol-range');
+    if (!slider) return;
+
+    const self = id === 'local';
+    const apply = (value) => {
+        if (self) {
+            updateSelfVolumeUI(value);
+            onSelfVolume(value);
+        } else {
+            updatePeerVolumeUI(id, value);
+            onPeerVolume(id, value);
+        }
+    };
+
+    slider.addEventListener('input', () => {
+        apply(Math.min(MAX_VOICE_VOLUME, Math.max(0, Number(slider.value) || 0)));
+    });
+
+    const button = card.querySelector('.p-vol-btn');
+    button?.addEventListener('click', () => {
+        const current = Number(slider.value) || 0;
+        const next = current > 0 ? 0 : Number(card.dataset.lastVolume) || 100;
+        slider.value = String(next);
+        apply(next);
+    });
 }
 
 export function resetParticipants() {
@@ -169,19 +224,61 @@ export function resetParticipants() {
     localCard = null;
 }
 
-export function renderLocalCard(name) {
+export function renderLocalCard(name, selfVolume = 100) {
     resetParticipants();
-    localCard = buildCard('local', name, STR.you);
+    localCard = buildCard('local', name, STR.you, { self: true, value: selfVolume });
     localCard.classList.add('is-self');
     refs.grid.append(localCard);
+    wireVolumeControls('local', localCard);
+    updateSelfVolumeUI(selfVolume);
 }
 
 export function addPeerCard(id, name) {
-    const card = buildCard(id, name, STR.online);
+    const card = buildCard(id, name, STR.online, { self: false });
     cards.set(id, card);
     refs.grid.append(card);
+    wireVolumeControls(id, card);
     setPeerRoute(id, 'connecting');
     return card;
+}
+
+export function updatePeerVolumeUI(id, percent) {
+    const card = cards.get(id);
+    if (!card) return;
+
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(Number(percent) || 0)));
+    const slider = card.querySelector('.p-vol-range');
+    const button = card.querySelector('.p-vol-btn');
+    if (!slider) return;
+
+    const name = card.querySelector('.p-name')?.textContent || STR.defaultName;
+    if (document.activeElement !== slider) slider.value = String(value);
+    slider.setAttribute('aria-label', STR.peerVolumeLabel(name));
+    slider.setAttribute('aria-valuetext', `${value}%`);
+
+    if (button) {
+        const use = button.querySelector('use');
+        if (use) setIcon(use, value === 0 ? 'volume-x' : 'volume-2');
+
+        const label = value === 0 ? STR.peerVolumeUnmute(name) : STR.peerVolumeMute(name);
+        button.setAttribute('aria-label', label);
+        button.setAttribute('title', label);
+    }
+
+    card.classList.toggle('is-vol-muted', value === 0);
+    if (value > 0) card.dataset.lastVolume = String(value);
+}
+
+export function updateSelfVolumeUI(percent) {
+    if (!localCard) return;
+
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(Number(percent) || 0)));
+    const slider = localCard.querySelector('.p-vol-range');
+    if (!slider) return;
+
+    if (document.activeElement !== slider) slider.value = String(value);
+    slider.setAttribute('aria-valuetext', `${value}%`);
+    localCard.classList.toggle('is-vol-muted', value === 0);
 }
 
 export function updatePeerCard(peer) {
@@ -191,6 +288,9 @@ export function updatePeerCard(peer) {
     card.querySelector('.p-name').textContent = safeName;
     card.querySelector('.p-avatar').textContent = avatarLetter(safeName);
     card.classList.toggle('is-muted', Boolean(peer.muted));
+
+    const slider = card.querySelector('.p-vol-range');
+    if (slider) updatePeerVolumeUI(peer.id, Number(slider.value));
 }
 
 export function setPeerRoute(id, route) {

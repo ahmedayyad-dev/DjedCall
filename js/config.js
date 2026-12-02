@@ -29,6 +29,10 @@ export const STORAGE_KEYS = {
     name: 'djedcall:name',
     room: 'djedcall:room',
     servers: 'djedcall:servers',
+    micDevice: 'djedcall:mic-device',
+    outputDevice: 'djedcall:output-device',
+    mediaVolume: 'djedcall:media-volume',
+    selfVolume: 'djedcall:self-volume',
 };
 
 /* خادم التنسيق الافتراضي الخاص بنا (PeerJS) */
@@ -139,6 +143,71 @@ export function resetCustomServers() {
 }
 
 export const PEER_OPTIONS = getEffectivePeerOptions();
+
+/* ------------------------- تفضيلات الصوت المحلية ------------------------- */
+
+function readLocalValue(key) {
+    try {
+        return localStorage.getItem(key) ?? '';
+    } catch {
+        return '';
+    }
+}
+
+function writeLocalValue(key, value) {
+    try {
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function getPreferredMicDevice() {
+    return readLocalValue(STORAGE_KEYS.micDevice);
+}
+
+export function savePreferredMicDevice(deviceId) {
+    return writeLocalValue(STORAGE_KEYS.micDevice, String(deviceId ?? '').trim());
+}
+
+export function getPreferredOutputDevice() {
+    return readLocalValue(STORAGE_KEYS.outputDevice);
+}
+
+export function savePreferredOutputDevice(deviceId) {
+    return writeLocalValue(STORAGE_KEYS.outputDevice, String(deviceId ?? '').trim());
+}
+
+export function getPreferredMediaVolume() {
+    const raw = readLocalValue(STORAGE_KEYS.mediaVolume);
+    if (raw === '') return 100;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return 100;
+    return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+export function savePreferredMediaVolume(percent) {
+    const value = Math.min(100, Math.max(0, Math.round(Number(percent) || 0)));
+    return writeLocalValue(STORAGE_KEYS.mediaVolume, String(value));
+}
+
+export const MAX_VOICE_VOLUME = 200;
+export const PEER_VOLUME_DEFAULT = 100;
+
+export function getPreferredSelfVolume() {
+    const raw = readLocalValue(STORAGE_KEYS.selfVolume);
+    if (raw === '') return 100;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return 100;
+    return Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(value)));
+}
+
+export function savePreferredSelfVolume(percent) {
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Math.round(Number(percent) || 0)));
+    return writeLocalValue(STORAGE_KEYS.selfVolume, String(value));
+}
 
 export const AUDIO_CONSTRAINTS = {
     echoCancellation: true,

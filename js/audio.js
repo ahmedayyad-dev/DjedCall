@@ -1,9 +1,21 @@
 /* الصوت: المايك، كشف النشاط (VAD)، النغمات، ضبط البتريت */
 
-import { AUDIO_CONSTRAINTS, MAX_BITRATE, STATS_INTERVAL, VAD } from './config.js';
+import {
+    AUDIO_CONSTRAINTS,
+    MAX_BITRATE,
+    MAX_VOICE_VOLUME,
+    STATS_INTERVAL,
+    VAD,
+    getPreferredMicDevice,
+    getPreferredSelfVolume,
+} from './config.js';
 
 let audioContext = null;
 let micStream = null;
+let micSource = null;
+let micGain = null;
+let micDestination = null;
+let micOutStream = null;
 let vadTicker = null;
 
 const sources = new Map();
@@ -70,7 +82,7 @@ export function createSilentStream() {
 }
 
 export function currentMic() {
-    if (isMicLive()) return micStream;
+    if (isMicLive() && micOutStream) return micOutStream;
     return createSilentStream();
 }
 
@@ -78,25 +90,108 @@ export function isMicLive() {
     return Boolean(micStream?.getAudioTracks().some((track) => track.readyState === 'live'));
 }
 
-export async function acquireMic() {
-    if (isMicLive()) return micStream;
+function teardownMicChain() {
+    try {
+        micSource?.disconnect();
+    } catch {
+        /* فُصل مسبقاً */
+    }
+    try {
+        micGain?.disconnect();
+    } catch {
+        /* فُصل مسبقاً */
+    }
+    try {
+        micDestination?.disconnect();
+    } catch {
+        /* فُصل مسبقاً */
+    }
+    micDestination?.stream.getTracks().forEach((track) => track.stop());
+    micSource = null;
+    micGain = null;
+    micDestination = null;
+    micOutStream = null;
+}
+
+function buildMicChain(stream) {
+    const context = ensureAudioContext();
+    if (!context) {
+        micOutStream = stream;
+        return;
+    }
+
+    try {
+        micSource = context.createMediaStreamSource(stream);
+        micGain = context.createGain();
+        micGain.gain.value = getPreferredSelfVolume() / 100;
+        micDestination = context.createMediaStreamDestination();
+        micSource.connect(micGain).connect(micDestination);
+        micOutStream = micDestination.stream;
+    } catch {
+        /* تعذر بناء سلسلة المعالجة — نرسل الصوت الخام */
+        micOutStream = stream;
+    }
+}
+
+export function setMicGain(percent) {
+    if (!micGain) return;
+    const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Number(percent) || 0)) / 100;
+    const context = ensureAudioContext();
+    try {
+        micGain.gain.setTargetAtTime(value, context.currentTime, 0.02);
+    } catch {
+        micGain.gain.value = value;
+    }
+}
+
+export async function acquireMic(deviceId = getPreferredMicDevice(), { force = false } = {}) {
+    const targetId = String(deviceId ?? '').trim();
+
+    if (isMicLive()) {
+        const liveId = micStream.getAudioTracks()[0]?.getSettings?.().deviceId ?? '';
+        if (targetId ? liveId === targetId : !force) return micOutStream ?? micStream;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
         const error = new Error('unsupported');
         error.name = 'NotSupportedError';
         throw error;
     }
-    micStream = await navigator.mediaDevices.getUserMedia({
-        audio: AUDIO_CONSTRAINTS,
+
+    const constraints = { ...AUDIO_CONSTRAINTS };
+    if (targetId) constraints.deviceId = { exact: targetId };
+
+    const nextStream = await navigator.mediaDevices.getUserMedia({
+        audio: constraints,
         video: false,
     });
-    micStream.getAudioTracks().forEach((track) => {
+
+    const previousStream = micStream;
+    micStream = nextStream;
+    nextStream.getAudioTracks().forEach((track) => {
         track.addEventListener('ended', () => {
-            onTrackEnded();
+            if (micStream?.getAudioTracks().includes(track)) onTrackEnded();
         });
     });
+
+    teardownMicChain();
+    buildMicChain(micStream);
+
+    detachVAD('local');
     attachVAD('local', micStream);
     startVAD();
-    return micStream;
+
+    previousStream?.getTracks().forEach((track) => track.stop());
+    return micOutStream ?? micStream;
+}
+
+export async function acquirePreferredMic() {
+    try {
+        return await acquireMic();
+    } catch (error) {
+        if (!getPreferredMicDevice()) throw error;
+        return acquireMic('');
+    }
 }
 
 export function setTrackEndedHandler(handler) {
@@ -112,7 +207,130 @@ export function setMicEnabled(enabled) {
 export function releaseMic() {
     micStream?.getTracks().forEach((track) => track.stop());
     micStream = null;
+    teardownMicChain();
     detachVAD('local');
+}
+
+/* --------------------------- أجهزة الصوت --------------------------- */
+
+function supportsOutputSelection() {
+    return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+}
+
+export async function listAudioDevices() {
+    const result = { inputs: [], outputs: [], outputSupported: supportsOutputSelection() };
+    if (!navigator.mediaDevices?.enumerateDevices) return result;
+
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        for (const device of devices) {
+            const item = { deviceId: device.deviceId, label: device.label };
+            if (device.kind === 'audioinput') result.inputs.push(item);
+            else if (device.kind === 'audiooutput') result.outputs.push(item);
+        }
+    } catch {
+        /* تعذر تعداد الأجهزة — نرجع القوائم الفارغة */
+    }
+    return result;
+}
+
+export async function applyOutputDevice(element, deviceId) {
+    if (!element || typeof element.setSinkId !== 'function' || !supportsOutputSelection()) return false;
+    try {
+        await element.setSinkId(String(deviceId ?? '').trim());
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/* --------------------------- صوت المشاركين (0-200%) --------------------------- */
+
+export function createRemoteAudio(stream) {
+    const element = document.createElement('audio');
+    element.autoplay = true;
+    element.playsInline = true;
+    element.srcObject = stream;
+    element.volume = 1;
+
+    let source = null;
+    let gain = null;
+    let destination = null;
+
+    const teardownAmp = () => {
+        try {
+            source?.disconnect();
+        } catch {
+            /* فُصل مسبقاً */
+        }
+        try {
+            gain?.disconnect();
+        } catch {
+            /* فُصل مسبقاً */
+        }
+        try {
+            destination?.disconnect();
+        } catch {
+            /* فُصل مسبقاً */
+        }
+        destination?.stream.getTracks().forEach((track) => track.stop());
+        source = null;
+        gain = null;
+        destination = null;
+    };
+
+    const connectAmp = () => {
+        const context = ensureAudioContext();
+        if (!context) return false;
+        try {
+            source = context.createMediaStreamSource(stream);
+            gain = context.createGain();
+            gain.gain.value = 1;
+            destination = context.createMediaStreamDestination();
+            source.connect(gain).connect(destination);
+            element.srcObject = destination.stream;
+            element.play().catch(() => {});
+            return true;
+        } catch {
+            teardownAmp();
+            element.srcObject = stream;
+            return false;
+        }
+    };
+
+    return {
+        element,
+        setVolume(percent) {
+            const value = Math.min(MAX_VOICE_VOLUME, Math.max(0, Number(percent) || 0));
+
+            if (value <= 100) {
+                if (gain) {
+                    teardownAmp();
+                    element.srcObject = stream;
+                    element.play().catch(() => {});
+                }
+                try {
+                    element.volume = value / 100;
+                } catch {
+                    /* بعض المتصفحات لا تسمح بضبط مستوى العنصر */
+                }
+                return;
+            }
+
+            try {
+                element.volume = 1;
+            } catch {
+                /* بعض المتصفحات لا تسمح بضبط مستوى العنصر */
+            }
+            if (!gain && !connectAmp()) return;
+            if (gain) gain.gain.value = value / 100;
+        },
+        dispose() {
+            teardownAmp();
+            element.pause();
+            element.srcObject = null;
+        },
+    };
 }
 
 /* --------------------------- VAD --------------------------- */
